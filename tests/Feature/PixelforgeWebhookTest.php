@@ -159,7 +159,7 @@ class PixelforgeWebhookTest extends TestCase
 
     private function postRaw(string $body, string $signature): TestResponse
     {
-        return $this->call('POST', '/webhooks/pixelforge', server: [
+        return $this->call('POST', '/api/webhooks/pixelforge', server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_PIXELFORGE_SIGNATURE' => $signature,
         ], content: $body);

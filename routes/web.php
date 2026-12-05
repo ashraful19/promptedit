@@ -3,7 +3,6 @@
 use App\Http\Controllers\AdminReportController;
 use App\Http\Controllers\CreditController;
 use App\Http\Controllers\GenerationController;
-use App\Http\Controllers\PixelforgeWebhookController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -25,7 +24,5 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
-
-Route::post('/webhooks/pixelforge', PixelforgeWebhookController::class)->name('webhooks.pixelforge');
 
 require __DIR__.'/auth.php';

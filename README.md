@@ -39,7 +39,7 @@ ADMIN_EMAILS=you@example.com   # who can open the admin report
 ```
 
 Pixelforge can't reach `localhost`, so expose the app with `./vendor/bin/sail share` (or ngrok /
-Cloudflare Tunnel) and set the key's webhook URL to `https://<tunnel>/webhooks/pixelforge`.
+Cloudflare Tunnel) and set the key's webhook URL to `https://<tunnel>/api/webhooks/pixelforge`.
 
 Tests run against Postgres: `./vendor/bin/sail test`.
 
