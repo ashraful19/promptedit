@@ -45,8 +45,8 @@ class SyncStaleGenerationsTest extends TestCase
     public function test_generations_stuck_before_reaching_pixelforge_are_queued_again(): void
     {
         Queue::fake();
-        $stuck = Generation::factory()->create(['updated_at' => now()->subMinutes(11)]);
-        $retrying = Generation::factory()->create(['updated_at' => now()->subMinutes(2)]);
+        $stuck = Generation::factory()->create(['updated_at' => now()->subMinutes(21)]);
+        $stillRetrying = Generation::factory()->create(['updated_at' => now()->subMinutes(14)]);
 
         $this->artisan('generations:sync')->assertSuccessful();
 

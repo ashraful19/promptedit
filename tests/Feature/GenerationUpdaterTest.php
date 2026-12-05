@@ -101,6 +101,20 @@ class GenerationUpdaterTest extends TestCase
         $this->assertSame(self::HOLD - self::PRICE, $this->user->fresh()->balance);
     }
 
+    public function test_recovering_a_local_failure_clears_its_error_until_settled(): void
+    {
+        $generation = Generation::factory()->for($this->user)->create(['held' => self::HOLD]);
+        app(GenerationUpdater::class)->failLocally($generation, 'provider_unavailable', 'Gave up.');
+
+        $this->apply($this->remote('processing', ['id' => 'gen_late', 'metadata' => ['generation_key' => $generation->idempotency_key]]));
+
+        $generation->refresh();
+        $this->assertSame(GenerationStatus::Processing, $generation->status);
+        $this->assertNull($generation->error_message);
+        $this->assertNull($generation->charged);
+        $this->assertNull($generation->completed_at);
+    }
+
     public function test_it_ignores_generations_it_cannot_match(): void
     {
         $this->apply($this->remote('succeeded', ['metadata' => []]));

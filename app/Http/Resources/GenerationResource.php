@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\GenerationStatus;
 use App\Models\Generation;
 use App\Support\Money;
 use Illuminate\Http\Request;
@@ -27,7 +28,10 @@ class GenerationResource extends JsonResource
             'charged' => $this->charged === null ? null : Money::format($this->charged),
             'image_url' => $imageExpired ? null : $this->image_url,
             'image_expired' => $imageExpired,
+            'error_code' => $this->error_code,
             'error_message' => $this->error_message,
+            // Pending with a reason means we are waiting out a rate limit or overload, not stuck.
+            'retrying' => $this->status === GenerationStatus::Pending && $this->error_code !== null,
             'created_at' => $this->created_at->toIso8601String(),
         ];
     }

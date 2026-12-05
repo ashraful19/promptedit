@@ -81,9 +81,12 @@ class SubmitGenerationTest extends TestCase
             ['error' => ['type' => 'api_error', 'code' => 'overloaded', 'message' => 'Overloaded.']], 503, ['Retry-After' => '2'],
         )]);
 
-        $this->runJob()->assertReleased(delay: 2);
+        $job = $this->runJob();
 
+        $job->assertReleased();
+        $this->assertContains($job->job->releaseDelay, range(2, 5)); // Retry-After or backoff, plus jitter
         $this->assertSame(GenerationStatus::Pending, $this->generation->fresh()->status);
+        $this->assertSame('overloaded', $this->generation->fresh()->error_code, 'the history can say why it is waiting');
     }
 
     public function test_it_waits_for_a_concurrency_slot(): void
@@ -127,6 +130,25 @@ class SubmitGenerationTest extends TestCase
         $this->runJob()->assertNotReleased();
 
         $this->assertSame('daily_limit_exceeded', $this->generation->fresh()->error_code);
+    }
+
+    public function test_it_keeps_retrying_for_long_enough_to_get_a_concurrency_slot(): void
+    {
+        $this->freezeTime();
+
+        $this->assertEquals(now()->addMinutes(15), (new SubmitGeneration($this->generation))->retryUntil());
+    }
+
+    public function test_an_invalid_api_key_fails_for_free_without_retrying(): void
+    {
+        Http::fake(['*/v1/generations' => Http::response(
+            ['error' => ['type' => 'authentication_error', 'code' => 'invalid_api_key', 'message' => 'Invalid key.']], 401,
+        )]);
+
+        $this->runJob()->assertNotReleased();
+
+        $this->assertSame('invalid_api_key', $this->generation->fresh()->error_code);
+        $this->assertSame(1000 + 150_000_000, $this->user->fresh()->balance);
     }
 
     public function test_giving_up_fails_the_generation_for_free(): void

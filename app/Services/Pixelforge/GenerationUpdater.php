@@ -51,7 +51,10 @@ class GenerationUpdater
                 match ($status) {
                     GenerationStatus::Succeeded => $this->succeed($generation, $remote),
                     GenerationStatus::Failed => $this->fail($generation, $remote['error']['code'] ?? 'generation_failed', $remote['error']['message'] ?? 'The generation failed.', Carbon::parse($remote['completed_at'] ?? 'now')),
-                    default => null,
+                    // Not finished yet: clear anything left from a local failure we are recovering from.
+                    default => $generation->fill([
+                        'error_code' => null, 'error_message' => null, 'charged' => null, 'provider_cost' => null, 'completed_at' => null,
+                    ]),
                 };
             }
 

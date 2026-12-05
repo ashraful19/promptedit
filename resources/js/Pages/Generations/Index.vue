@@ -21,6 +21,11 @@ const STATUS = {
     failed: { label: 'Failed', classes: 'bg-red-50 text-red-700' },
 };
 
+const status = (generation) =>
+    generation.retrying
+        ? { label: 'Waiting for capacity', classes: 'bg-amber-50 text-amber-800' }
+        : STATUS[generation.status];
+
 const isFinished = (generation) => ['succeeded', 'failed'].includes(generation.status);
 
 // Ask our own server (not Pixelforge) for fresh statuses while anything is still running.
@@ -90,7 +95,7 @@ const formatDate = (iso) =>
                                 class="h-6 w-6 animate-spin rounded-full border-2 border-gray-300 border-t-indigo-600 motion-reduce:animate-none"
                                 aria-hidden="true"
                             />
-                            {{ STATUS[generation.status].label }}…
+                            {{ status(generation).label }}…
                         </div>
                     </div>
 
@@ -99,9 +104,9 @@ const formatDate = (iso) =>
                             <p class="whitespace-pre-line break-words text-gray-900">{{ generation.prompt }}</p>
                             <span
                                 class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium"
-                                :class="STATUS[generation.status].classes"
+                                :class="status(generation).classes"
                             >
-                                {{ STATUS[generation.status].label }}
+                                {{ status(generation).label }}
                             </span>
                         </div>
 
@@ -132,6 +137,11 @@ const formatDate = (iso) =>
                                 </dd>
                             </div>
                         </dl>
+
+                        <p v-if="generation.retrying" class="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                            The image service is busy right now. We'll keep retrying automatically for up to 15
+                            minutes; you won't be charged if it doesn't go through.
+                        </p>
 
                         <p
                             v-if="generation.error_message"

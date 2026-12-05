@@ -51,6 +51,18 @@ class HistoryTest extends TestCase
                 ->where('generations.data.0.image_expired', false));
     }
 
+    public function test_it_says_when_a_generation_is_waiting_for_capacity(): void
+    {
+        $user = User::factory()->create();
+        Generation::factory()->for($user)->create(['error_code' => 'concurrency_limit_exceeded']);
+
+        $this->actingAs($user)
+            ->get('/generations')
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('generations.data.0.status', 'pending')
+                ->where('generations.data.0.retrying', true));
+    }
+
     public function test_expired_image_links_are_not_sent_to_the_browser(): void
     {
         $user = User::factory()->create();

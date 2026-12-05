@@ -27,8 +27,8 @@ class SyncStaleGenerations extends Command
     /** Leaves most of the 60 requests/minute for new generations. */
     private const BATCH_SIZE = 20;
 
-    /** Well past the submit job's own retry window (about three minutes). */
-    private const STUCK_PENDING_MINUTES = 10;
+    /** Well past the submit job's own retry window, so we don't race a job that is still waiting. */
+    private const STUCK_PENDING_MINUTES = SubmitGeneration::RETRY_FOR_MINUTES + 5;
 
     public function handle(PixelforgeClient $pixelforge, GenerationUpdater $updater): int
     {

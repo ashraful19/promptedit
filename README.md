@@ -75,7 +75,7 @@ held − price`). Failed generations cost nothing, and their hold is returned in
 
 | Pixelforge does | The app |
 | --- | --- |
-| Rate limits, concurrency limits, overloads (429 / 503) | The submit job waits `Retry-After` (at least an exponential backoff) and retries, about 3 minutes in total, then fails the generation for free. |
+| Rate limits, concurrency limits, overloads (429 / 503) | The submit job waits `Retry-After` (at least an exponential backoff with jitter) and retries for up to 15 minutes, because waiting for one of the 3 concurrency slots is normal when slow generations are ahead. The history shows "Waiting for capacity" meanwhile, then fails the generation for free if it never gets through. |
 | Network errors and timeouts | Retried with the **same `Idempotency-Key`**, so a request that actually got through is never created or billed twice. |
 | Daily quota used up, content policy, validation | Not retried; the generation fails for free with a clear message. |
 | Webhooks delivered twice | Each event id is stored with a primary key, in the same transaction that applies it. A repeat is a no-op. |
@@ -100,7 +100,7 @@ than 5 minutes old.
   while Pixelforge had in fact accepted the request, a later webhook or poll still records the
   generation and charges for it, because we were billed for it.
 - **Generations stuck before submission** (for example, a lost queue job) are re-queued by
-  `generations:sync` after 10 minutes; the idempotency key keeps that safe.
+  `generations:sync` after 20 minutes, past the job's own retry window; the idempotency key keeps that safe.
 - **Deleted users**: their generations are kept (with `user_id` set to null) because they are
   financial records, and the admin report must still match Pixelforge.
 - **Admin access** is a comma-separated `ADMIN_EMAILS` setting rather than roles, which is enough
