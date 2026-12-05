@@ -1,58 +1,130 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# PromptEdit image generation (take-home)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A Laravel 13 + Vue 3 (Inertia) app where users sign in, generate images through the
+[Pixelforge](https://pixelforge.promptedit.dev/docs) API, and are charged exactly what each
+image cost plus a 25% markup.
 
-## About Laravel
+- **Generate** (`/generate`): prompt, size, quality and up to 4 reference image URLs, with a live
+  price (an expected estimate and the maximum it can cost) before submitting.
+- **History** (`/generations`): every generation with live status, image, estimated and charged
+  cost, and the reason a generation failed.
+- **Credits**: a balance per user, a fake "Buy credits" button, and generations the user can't afford are blocked.
+- **Admin report** (`/admin/report`): credit spend, provider cost and profit per UTC day and per user,
+  checked day by day against Pixelforge's `GET /v1/usage`.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Running it locally
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+Requires Docker (the app runs on [Laravel Sail](https://laravel.com/docs/sail) with Postgres).
 
 ```bash
-composer require laravel/boost --dev
+cp .env.example .env
+composer install
+./vendor/bin/sail up -d
+./vendor/bin/sail artisan key:generate
+./vendor/bin/sail artisan migrate
+npm install && npm run build
 
-php artisan boost:install
+./vendor/bin/sail artisan queue:work      # sends generations to Pixelforge
+./vendor/bin/sail artisan schedule:work   # recovers results whose webhooks were lost
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+The app is at http://localhost:8000.
 
-## Contributing
+Configure Pixelforge in `.env` (create a separate API key per environment):
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```dotenv
+PIXELFORGE_API_KEY=...
+PIXELFORGE_WEBHOOK_SECRET=whsec_...
+ADMIN_EMAILS=you@example.com   # who can open the admin report
+```
 
-## Code of Conduct
+Pixelforge can't reach `localhost`, so expose the app with `./vendor/bin/sail share` (or ngrok /
+Cloudflare Tunnel) and set the key's webhook URL to `https://<tunnel>/webhooks/pixelforge`.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Tests run against Postgres: `./vendor/bin/sail test`.
 
-## Security Vulnerabilities
+## How the money works
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+**Amounts are integer nanodollars** (1 USD = 10⁹). Pixelforge prices are exact decimals with up to
+nine places, so floats are never used; strings from the API are parsed digit by digit
+(`App\Support\Money`) and the browser only ever receives formatted strings.
 
-## License
+**Provider cost** is computed from the generation's own `usage` and the `rates` Pixelforge stored on
+it when it was created (rates can change later): `Σ tokens × rate ÷ 1,000,000`. With rates of at
+most three decimals this is always a whole number of nanodollars; if a rate ever breaks that, the
+code refuses rather than silently rounding.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+**User price** is provider cost × 1.25, rounded **up** to the next nanodollar. That rounding is at
+most $0.000000001 per generation, and in our favour, so we never lose money.
+
+**Price shown before submitting.** Output and reference-image tokens are known exactly; text tokens
+(±15% of `ceil(characters / 4)`) and reasoning tokens (a range per quality) are not. The page shows:
+
+- an **estimate**: expected text tokens and the middle of the reasoning range, and
+- a **maximum**: text +15% (rounded up) and the top of the reasoning range.
+
+Quotes use the live rates from `GET /v1/pricing` (cached for 10 minutes); the token rules come from
+the same response rather than being hard-coded.
+
+**Holds instead of debt.** Submitting holds the *maximum* from the user's balance in the same
+transaction that creates the generation, with the user row locked, so two quick clicks can't spend
+the same credits. When the result arrives, the hold is swapped for the exact price (`balance +=
+held − price`). Failed generations cost nothing, and their hold is returned in full.
+
+## Handling Pixelforge's behaviour
+
+| Pixelforge does | The app |
+| --- | --- |
+| Rate limits, concurrency limits, overloads (429 / 503) | The submit job waits `Retry-After` (at least an exponential backoff) and retries, about 3 minutes in total, then fails the generation for free. |
+| Network errors and timeouts | Retried with the **same `Idempotency-Key`**, so a request that actually got through is never created or billed twice. |
+| Daily quota used up, content policy, validation | Not retried; the generation fails for free with a clear message. |
+| Webhooks delivered twice | Each event id is stored with a primary key, in the same transaction that applies it. A repeat is a no-op. |
+| Webhooks out of order | Statuses only move forward (`pending → queued → processing → succeeded/failed`); a late `processing` after `succeeded` is ignored. |
+| A webhook before the create call returns | Our generation id travels in `metadata`, so events are matched by our id, not Pixelforge's. |
+| Webhooks lost entirely | `generations:sync` (every minute) polls generations that have been quiet for 2 minutes, in batches small enough to respect the 60 req/min limit. |
+| Image URLs expire after 24 hours | Expired links aren't sent to the browser; the history shows "Image link expired". |
+
+Every status change goes through `GenerationUpdater`, which locks the generation row. Webhooks, polls
+and the create response can race each other and still charge exactly once. Webhooks are verified
+with HMAC-SHA256 over the raw body, compared in constant time, and rejected if the timestamp is more
+than 5 minutes old.
+
+## Decisions on details the brief left open
+
+- **Fractions of a cent** are kept exactly and shown in full (e.g. `$0.3818875`). Rounding each
+  generation up to a whole cent would add up to 43% to the cheapest image ($0.014 → $0.02), and
+  rounding to the nearest cent would lose us money.
+- **The estimate shown in History** is the expected price at submission; the charged amount is exact.
+- **Reference images** are validated as `http(s)` URLs only. Pixelforge doesn't download them, so neither do we.
+- **We gave up, but Pixelforge created it anyway.** If our submit job gives up after network errors
+  while Pixelforge had in fact accepted the request, a later webhook or poll still records the
+  generation and charges for it, because we were billed for it.
+- **Generations stuck before submission** (for example, a lost queue job) are re-queued by
+  `generations:sync` after 10 minutes; the idempotency key keeps that safe.
+- **Deleted users**: their generations are kept (with `user_id` set to null) because they are
+  financial records, and the admin report must still match Pixelforge.
+- **Admin access** is a comma-separated `ADMIN_EMAILS` setting rather than roles, which is enough
+  for a single operator page.
+- **Webhooks are handled inline** rather than in a queued job: applying one is a couple of row
+  updates inside a transaction, well within Pixelforge's 10-second timeout, and it keeps "record the
+  event" and "apply the event" atomic.
+
+## Deploying
+
+Any host that runs a web process, a queue worker and the scheduler works (e.g. Laravel Cloud with
+Postgres, a worker running `php artisan queue:work`, and the scheduler enabled). Build with
+`npm ci && npm run build`, run `php artisan migrate --force`, and set the variables above with a
+Pixelforge key dedicated to that environment, so its `GET /v1/usage` matches the admin report.
+
+## Where to look
+
+| | |
+| --- | --- |
+| Money parsing and formatting | `app/Support/Money.php` |
+| Pricing, quotes and markup | `app/Services/Pixelforge/Pricing.php` |
+| Status changes and charging | `app/Services/Pixelforge/GenerationUpdater.php` |
+| Sending to Pixelforge, retries | `app/Jobs/SubmitGeneration.php` |
+| Webhooks | `app/Http/Controllers/PixelforgeWebhookController.php` |
+| Lost-webhook recovery | `app/Console/Commands/SyncStaleGenerations.php` |
+| Admin report | `app/Http/Controllers/AdminReportController.php` |
+| Pages | `resources/js/Pages/Generations`, `resources/js/Pages/Admin` |
