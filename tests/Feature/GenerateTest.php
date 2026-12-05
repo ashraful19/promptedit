@@ -118,6 +118,20 @@ class GenerateTest extends TestCase
         $this->assertSame(0, Generation::count());
     }
 
+    public function test_it_quotes_with_the_last_known_prices_when_pixelforge_pricing_is_down(): void
+    {
+        Http::fakeSequence('*/v1/pricing')
+            ->push(self::pricingFixture())
+            ->pushStatus(503);
+        $user = User::factory()->create(['balance' => self::DOLLAR]);
+        $url = '/generations/estimate?characters=400&size=1536x1024&quality=high&reference_images=2';
+
+        $this->actingAs($user)->getJson($url)->assertOk();
+        cache()->forget('pixelforge.pricing'); // the short-lived cache expires
+
+        $this->actingAs($user)->getJson($url)->assertOk()->assertJson(['max' => '0.46734375']);
+    }
+
     public function test_it_explains_when_pricing_is_unavailable(): void
     {
         Http::fake(['*/v1/pricing' => Http::response(status: 503)]);

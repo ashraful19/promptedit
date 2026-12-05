@@ -2,6 +2,7 @@
 
 namespace App\Services\Pixelforge;
 
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
@@ -14,10 +15,25 @@ class PixelforgeClient
         private readonly string $apiKey,
     ) {}
 
-    /** Current published rates. Cached briefly: they rarely change and each call counts against the rate limit. */
+    /**
+     * Current published rates, cached briefly because they rarely change.
+     *
+     * If Pixelforge can't be reached, the last rates we saw are used instead: quotes only
+     * size the hold, and the final charge always uses the rates stored on the generation.
+     */
     public function pricing(): Pricing
     {
-        $pricing = Cache::remember('pixelforge.pricing', now()->addMinutes(10), fn () => $this->http()->get('pricing')->throw()->json());
+        try {
+            $pricing = Cache::remember('pixelforge.pricing', now()->addMinutes(10), function () {
+                $pricing = $this->http()->get('pricing')->throw()->json();
+                Cache::forever('pixelforge.pricing.last_known', $pricing);
+
+                return $pricing;
+            });
+        } catch (HttpClientException $e) {
+            $pricing = Cache::get('pixelforge.pricing.last_known') ?? throw $e;
+            report($e);
+        }
 
         return new Pricing($pricing);
     }
