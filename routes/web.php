@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CreditController;
 use App\Http\Controllers\GenerationController;
 use App\Http\Controllers\PixelforgeWebhookController;
 use App\Http\Controllers\ProfileController;
@@ -14,6 +15,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/generate', [GenerationController::class, 'create'])->name('generations.create');
     Route::get('/generations/estimate', [GenerationController::class, 'estimate'])->name('generations.estimate');
     Route::post('/generations', [GenerationController::class, 'store'])->name('generations.store');
+
+    Route::post('/credits', [CreditController::class, 'store'])->name('credits.store');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

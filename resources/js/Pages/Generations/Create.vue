@@ -1,10 +1,11 @@
 <script setup>
+import BuyCredits from '@/Components/BuyCredits.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 
 defineProps({
@@ -19,6 +20,8 @@ const SIZE_LABELS = {
     '1536x1024': 'Landscape',
     '1024x1536': 'Portrait',
 };
+
+const page = usePage();
 
 const form = useForm({
     prompt: '',
@@ -69,7 +72,13 @@ async function fetchQuote() {
 }
 
 watch(
-    [characters, () => form.size, () => form.quality, () => referenceImages.value.length],
+    [
+        characters,
+        () => form.size,
+        () => form.quality,
+        () => referenceImages.value.length,
+        () => page.props.auth.balance,
+    ],
     () => {
         clearTimeout(quoteTimer);
         quoteTimer = setTimeout(fetchQuote, 250);
@@ -232,6 +241,8 @@ function submit() {
                     <PrimaryButton class="w-full justify-center" :disabled="!canSubmit">
                         {{ form.processing ? 'Starting…' : 'Generate' }}
                     </PrimaryButton>
+
+                    <BuyCredits class="border-t pt-4" />
                 </aside>
             </form>
         </div>
