@@ -10,7 +10,8 @@ use App\Services\Pixelforge\PixelforgeClient;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
-use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Http\Client\RequestException;
+use Throwable;
 
 /**
  * Webhook delivery isn't guaranteed, so generations that have been quiet for a while
@@ -42,8 +43,15 @@ class SyncStaleGenerations extends Command
         foreach ($stale as $generation) {
             try {
                 $updater->applyRemote($pixelforge->generation($generation->pixelforge_id));
-            } catch (HttpClientException $e) {
+            } catch (Throwable $e) {
                 report($e);
+
+                if ($e instanceof RequestException && $e->response->status() === 429) {
+                    break; // out of request budget; the rest wait for the next run
+                }
+
+                // Push it to the back of the queue so one broken generation can't block the others every run.
+                $generation->touch();
             }
         }
 

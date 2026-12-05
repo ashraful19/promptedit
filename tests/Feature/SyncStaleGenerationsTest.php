@@ -75,4 +75,38 @@ class SyncStaleGenerationsTest extends TestCase
         $this->assertSame(GenerationStatus::Queued, $first->fresh()->status);
         $this->assertSame(GenerationStatus::Processing, $second->fresh()->status);
     }
+
+    public function test_a_generation_that_cannot_be_applied_does_not_block_the_queue(): void
+    {
+        $user = User::factory()->create();
+        $broken = Generation::factory()->for($user)->submitted()->create(['updated_at' => now()->subMinutes(10)]);
+        $healthy = Generation::factory()->for($user)->submitted()->create(['updated_at' => now()->subMinutes(5)]);
+
+        Http::fake([
+            // "succeeded" without usage can't be priced, so applying it throws.
+            "*/v1/generations/{$broken->pixelforge_id}" => Http::response(self::generationFixture([
+                'id' => $broken->pixelforge_id, 'usage' => null, 'metadata' => ['generation_key' => $broken->idempotency_key],
+            ])),
+            "*/v1/generations/{$healthy->pixelforge_id}" => Http::response(self::generationFixture([
+                'id' => $healthy->pixelforge_id, 'status' => 'processing', 'metadata' => ['generation_key' => $healthy->idempotency_key],
+            ])),
+        ]);
+
+        $this->artisan('generations:sync')->assertSuccessful();
+
+        $this->assertSame(GenerationStatus::Processing, $healthy->fresh()->status);
+        $this->assertSame(GenerationStatus::Queued, $broken->fresh()->status);
+        $this->assertTrue($broken->fresh()->updated_at->isAfter(now()->subMinute()), 'moved to the back of the queue');
+    }
+
+    public function test_it_stops_when_pixelforge_rate_limits_it(): void
+    {
+        $user = User::factory()->create();
+        Generation::factory()->for($user)->submitted()->count(3)->create(['updated_at' => now()->subMinutes(10)]);
+        Http::fake(['*/v1/generations/*' => Http::response(['error' => ['code' => 'rate_limit_exceeded']], 429, ['Retry-After' => '30'])]);
+
+        $this->artisan('generations:sync')->assertSuccessful();
+
+        Http::assertSentCount(1);
+    }
 }
