@@ -109,6 +109,18 @@ than 5 minutes old.
   updates inside a transaction, well within Pixelforge's 10-second timeout, and it keeps "record the
   event" and "apply the event" atomic.
 
+## Known limitations
+
+- **A balance can dip below zero in two rare cases**: Pixelforge raises its rates between our quote
+  and the moment it accepts the generation (the hold was sized with the old rates), or a
+  generation we gave up on turns out to have been created after all. We charge what Pixelforge
+  charged us; a negative balance blocks new generations until credits are added.
+- **If we give up submitting after network errors *and* every webhook for that generation is
+  lost**, we never learn that Pixelforge created it: we can't poll without its id, and re-sending
+  could create a new one. The admin report would then show a mismatch for that day.
+- **Pending generations hold credits for up to 15 minutes** while Pixelforge is at capacity; the
+  history explains this while it happens.
+
 ## Deploying
 
 Any host that runs a web process, a queue worker and the scheduler works (e.g. Laravel Cloud with
