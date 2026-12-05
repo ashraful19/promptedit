@@ -11,6 +11,7 @@ const showingNavigationDropdown = ref(false);
 
 const navigation = [
     { label: 'Generate', route: 'generations.create' },
+    { label: 'History', route: 'generations.index' },
 ];
 </script>
 

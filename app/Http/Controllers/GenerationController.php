@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreGenerationRequest;
+use App\Http\Resources\GenerationResource;
 use App\Jobs\SubmitGeneration;
 use App\Models\Generation;
 use App\Models\User;
@@ -22,6 +23,15 @@ use Inertia\Response;
 
 class GenerationController extends Controller
 {
+    public function index(Request $request): Response
+    {
+        return Inertia::render('Generations/Index', [
+            'generations' => GenerationResource::collection(
+                $request->user()->generations()->latest('id')->paginate(20),
+            ),
+        ]);
+    }
+
     public function create(): Response
     {
         return Inertia::render('Generations/Create', [
@@ -80,7 +90,7 @@ class GenerationController extends Controller
 
         SubmitGeneration::dispatch($generation);
 
-        return to_route('generations.create')->with('success', 'Generation started.');
+        return to_route('generations.index')->with('success', 'Generation started. It will update here as it progresses.');
     }
 
     private function pricing(PixelforgeClient $pixelforge): Pricing

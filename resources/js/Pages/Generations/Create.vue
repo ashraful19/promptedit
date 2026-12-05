@@ -92,13 +92,6 @@ function removeReferenceImage(index) {
 function submit() {
     form.transform((data) => ({ ...data, reference_images: referenceImages.value })).post(
         route('generations.store'),
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                form.reset('prompt', 'reference_images');
-                fetchQuote(); // the balance changed
-            },
-        },
     );
 }
 </script>

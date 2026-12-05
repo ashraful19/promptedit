@@ -78,7 +78,7 @@ class GenerateTest extends TestCase
             'size' => '1536x1024',
             'quality' => 'high',
             'reference_images' => ['https://example.com/a.png', 'https://example.com/b.png'],
-        ])->assertRedirect('/generate')->assertSessionHasNoErrors();
+        ])->assertRedirect('/generations')->assertSessionHasNoErrors();
 
         $generation = Generation::sole();
         $this->assertSame(GenerationStatus::Pending, $generation->status);

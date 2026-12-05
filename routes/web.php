@@ -10,6 +10,7 @@ Route::redirect('/', '/generate');
 Route::middleware('auth')->group(function () {
     Route::redirect('/dashboard', '/generate')->name('dashboard');
 
+    Route::get('/generations', [GenerationController::class, 'index'])->name('generations.index');
     Route::get('/generate', [GenerationController::class, 'create'])->name('generations.create');
     Route::get('/generations/estimate', [GenerationController::class, 'estimate'])->name('generations.estimate');
     Route::post('/generations', [GenerationController::class, 'store'])->name('generations.store');
