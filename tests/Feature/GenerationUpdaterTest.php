@@ -80,7 +80,7 @@ class GenerationUpdaterTest extends TestCase
     {
         $generation = Generation::factory()->for($this->user)->create(['held' => self::HOLD]); // still pending
 
-        $this->apply($this->remote('processing', ['id' => 'gen_new', 'metadata' => ['generation_id' => (string) $generation->id]]));
+        $this->apply($this->remote('processing', ['id' => 'gen_new', 'metadata' => ['generation_key' => $generation->idempotency_key]]));
 
         $generation->refresh();
         $this->assertSame('gen_new', $generation->pixelforge_id);
@@ -93,7 +93,7 @@ class GenerationUpdaterTest extends TestCase
         app(GenerationUpdater::class)->failLocally($generation, 'provider_unavailable', 'Gave up.');
         $this->assertSame(self::HOLD, $this->user->fresh()->balance);
 
-        $this->apply($this->remote('succeeded', ['id' => 'gen_late', 'metadata' => ['generation_id' => (string) $generation->id]]));
+        $this->apply($this->remote('succeeded', ['id' => 'gen_late', 'metadata' => ['generation_key' => $generation->idempotency_key]]));
 
         $generation->refresh();
         $this->assertSame(GenerationStatus::Succeeded, $generation->status);
@@ -104,10 +104,19 @@ class GenerationUpdaterTest extends TestCase
     public function test_it_ignores_generations_it_cannot_match(): void
     {
         $this->apply($this->remote('succeeded', ['metadata' => []]));
-        $this->apply($this->remote('succeeded', ['metadata' => ['generation_id' => '999999']]));
-        $this->apply($this->remote('succeeded', ['metadata' => ['generation_id' => 'not-a-number']]));
+        $this->apply($this->remote('succeeded', ['metadata' => ['generation_key' => '9b2f4c1e-0000-4000-8000-000000000000']]));
+        $this->apply($this->remote('succeeded', ['metadata' => ['generation_key' => 'not-a-uuid']]));
 
         $this->assertSame(GenerationStatus::Queued, $this->generation->fresh()->status);
+    }
+
+    public function test_it_ignores_results_for_a_different_pixelforge_generation(): void
+    {
+        // Same metadata key but another Pixelforge id: never let it overwrite our record.
+        $this->apply($this->remote('succeeded', ['id' => 'gen_someone_else']));
+
+        $this->assertSame(GenerationStatus::Queued, $this->generation->fresh()->status);
+        $this->assertSame(0, $this->user->fresh()->balance);
     }
 
     private function remote(string $status, array $overrides = []): array
@@ -115,7 +124,7 @@ class GenerationUpdaterTest extends TestCase
         return self::generationFixture([
             'id' => $this->generation->pixelforge_id,
             'status' => $status,
-            'metadata' => ['generation_id' => (string) $this->generation->id],
+            'metadata' => ['generation_key' => $this->generation->idempotency_key],
             ...$overrides,
         ]);
     }

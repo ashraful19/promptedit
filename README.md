@@ -80,7 +80,7 @@ held − price`). Failed generations cost nothing, and their hold is returned in
 | Daily quota used up, content policy, validation | Not retried; the generation fails for free with a clear message. |
 | Webhooks delivered twice | Each event id is stored with a primary key, in the same transaction that applies it. A repeat is a no-op. |
 | Webhooks out of order | Statuses only move forward (`pending → queued → processing → succeeded/failed`); a late `processing` after `succeeded` is ignored. |
-| A webhook before the create call returns | Our generation id travels in `metadata`, so events are matched by our id, not Pixelforge's. |
+| A webhook before the create call returns | Each generation's UUID travels in `metadata`, so results are matched by our key (and must also agree with the Pixelforge id we stored). A UUID is never reused, unlike an auto-increment id after a database reset. |
 | Webhooks lost entirely | `generations:sync` (every minute) polls generations that have been quiet for 2 minutes, in batches small enough to respect the 60 req/min limit. |
 | Image URLs expire after 24 hours | Expired links aren't sent to the browser; the history shows "Image link expired". |
 

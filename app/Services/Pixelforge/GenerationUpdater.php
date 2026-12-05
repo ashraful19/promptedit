@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * The only place that moves generations between statuses and settles their credits.
@@ -23,20 +24,20 @@ class GenerationUpdater
      */
     public function applyRemote(array $remote): void
     {
-        $localId = $remote['metadata']['generation_id'] ?? null;
+        $key = $remote['metadata']['generation_key'] ?? null;
         $status = GenerationStatus::tryFrom($remote['status'] ?? '');
 
-        if (! is_string($localId) || ! ctype_digit($localId) || $status === null) {
+        if (! is_string($key) || ! Str::isUuid($key) || $status === null) {
             Log::warning('Ignoring a Pixelforge generation we cannot match.', ['pixelforge_id' => $remote['id'] ?? null]);
 
             return;
         }
 
-        DB::transaction(function () use ($remote, $localId, $status) {
-            $generation = Generation::lockForUpdate()->find($localId);
+        DB::transaction(function () use ($remote, $key, $status) {
+            $generation = Generation::where('idempotency_key', $key)->lockForUpdate()->first();
 
-            if ($generation === null) {
-                Log::warning('Pixelforge generation refers to an unknown local generation.', ['generation_id' => $localId]);
+            if ($generation === null || ($generation->pixelforge_id !== null && $generation->pixelforge_id !== $remote['id'])) {
+                Log::warning('Ignoring a Pixelforge generation that is not ours.', ['pixelforge_id' => $remote['id'] ?? null, 'generation_key' => $key]);
 
                 return;
             }

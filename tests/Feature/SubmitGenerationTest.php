@@ -41,7 +41,7 @@ class SubmitGenerationTest extends TestCase
         Http::fake(['*/v1/generations' => Http::response(self::generationFixture([
             'id' => 'gen_abc',
             'status' => 'queued',
-            'metadata' => ['generation_id' => (string) $this->generation->id],
+            'metadata' => ['generation_key' => $this->generation->idempotency_key],
             'usage' => null,
             'image_url' => null,
         ]), 202)]);
@@ -55,7 +55,7 @@ class SubmitGenerationTest extends TestCase
                 'size' => '1536x1024',
                 'quality' => 'high',
                 'reference_images' => ['https://example.com/style.png'],
-                'metadata' => ['generation_id' => (string) $this->generation->id],
+                'metadata' => ['generation_key' => $this->generation->idempotency_key],
             ]);
 
         $this->generation->refresh();
@@ -67,7 +67,7 @@ class SubmitGenerationTest extends TestCase
     {
         $this->generation->update(['reference_images' => []]);
         Http::fake(['*/v1/generations' => Http::response(self::generationFixture([
-            'status' => 'queued', 'metadata' => ['generation_id' => (string) $this->generation->id],
+            'status' => 'queued', 'metadata' => ['generation_key' => $this->generation->idempotency_key],
         ]), 202)]);
 
         $this->runJob();

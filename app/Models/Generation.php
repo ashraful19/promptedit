@@ -73,7 +73,9 @@ class Generation extends Model
             'size' => $this->size,
             'quality' => $this->quality,
             'reference_images' => $this->reference_images ?: null,
-            'metadata' => ['generation_id' => (string) $this->id], // lets webhooks find us before the create call returns
+            // Lets results find this generation before the create call returns. A UUID, unlike our
+            // auto-increment id, is never reused (e.g. after a database reset with the same API key).
+            'metadata' => ['generation_key' => $this->idempotency_key],
         ], fn ($value) => $value !== null);
     }
 }

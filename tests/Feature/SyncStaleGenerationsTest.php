@@ -29,7 +29,7 @@ class SyncStaleGenerationsTest extends TestCase
 
         Http::fake(["*/v1/generations/{$stale->pixelforge_id}" => Http::response(self::generationFixture([
             'id' => $stale->pixelforge_id,
-            'metadata' => ['generation_id' => (string) $stale->id],
+            'metadata' => ['generation_key' => $stale->idempotency_key],
         ]))]);
 
         $this->artisan('generations:sync')->assertSuccessful();
@@ -66,7 +66,7 @@ class SyncStaleGenerationsTest extends TestCase
             "*/v1/generations/{$second->pixelforge_id}" => Http::response(self::generationFixture([
                 'id' => $second->pixelforge_id,
                 'status' => 'processing',
-                'metadata' => ['generation_id' => (string) $second->id],
+                'metadata' => ['generation_key' => $second->idempotency_key],
             ])),
         ]);
 

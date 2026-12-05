@@ -77,7 +77,7 @@ class PixelforgeWebhookTest extends TestCase
         $pending = Generation::factory()->for($this->user)->create();
 
         $this->sendEvent($this->event('evt_1', 'processing', [
-            'id' => 'gen_early', 'metadata' => ['generation_id' => (string) $pending->id],
+            'id' => 'gen_early', 'metadata' => ['generation_key' => $pending->idempotency_key],
         ]))->assertNoContent();
 
         $pending->refresh();
@@ -143,7 +143,7 @@ class PixelforgeWebhookTest extends TestCase
             'data' => ['object' => self::generationFixture([
                 'id' => $this->generation->pixelforge_id,
                 'status' => $status,
-                'metadata' => ['generation_id' => (string) $this->generation->id],
+                'metadata' => ['generation_key' => $this->generation->idempotency_key],
                 ...$overrides,
             ])],
         ];
