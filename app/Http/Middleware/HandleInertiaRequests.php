@@ -35,6 +35,7 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
                 'balance' => $request->user() ? Money::format($request->user()->balance) : null,
+                'can_view_admin_report' => (bool) $request->user()?->can('viewAdminReport'),
             ],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
