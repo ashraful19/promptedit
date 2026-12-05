@@ -58,11 +58,12 @@ class AdminReportController extends Controller
                 return [
                     'date' => $day,
                     ...$this->totals($dayRows, $usageError ? null : ($pixelforgeCosts[$day] ?? 0)),
-                    'users' => $dayRows->map(fn ($row) => [
+                    'users' => $dayRows->sortByDesc('charged')->map(fn ($row) => [
+                        'user_id' => $row->user_id,
                         'name' => $row->user?->name ?? 'Deleted user',
                         'email' => $row->user?->email,
                         ...$this->totals(collect([$row])),
-                    ])->sortByDesc('charged_nanos')->values(),
+                    ])->values(),
                 ];
             })
             ->values();
@@ -72,6 +73,8 @@ class AdminReportController extends Controller
             'days' => $days,
             'totals' => $this->totals($rows, $usageError ? null : array_sum($pixelforgeCosts)),
             'usageError' => $usageError,
+            // Results we are still waiting for are a common, temporary reason for a mismatch.
+            'unfinished' => Generation::whereNotIn('status', [GenerationStatus::Succeeded, GenerationStatus::Failed])->count(),
         ]);
     }
 
@@ -97,11 +100,11 @@ class AdminReportController extends Controller
         return [
             'generations' => (int) $rows->sum('generations'),
             'charged' => Money::format($charged),
-            'charged_nanos' => $charged,
             'provider_cost' => Money::format($providerCost),
             'profit' => Money::format($charged - $providerCost),
             'pixelforge_cost' => $pixelforgeCost === null ? null : Money::format($pixelforgeCost),
             'matches_pixelforge' => $pixelforgeCost === null ? null : $pixelforgeCost === $providerCost,
+            'difference' => $pixelforgeCost === null || $pixelforgeCost === $providerCost ? null : Money::format($pixelforgeCost - $providerCost),
         ];
     }
 }

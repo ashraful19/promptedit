@@ -54,6 +54,9 @@ class AdminReportTest extends TestCase
                 ->component('Admin/Report')
                 ->where('days.0.date', '2026-11-05')
                 ->where('days.0.matches_pixelforge', false)
+                ->where('days.0.difference', '-0.001') // Pixelforge $0.003 vs our $0.004
+                ->where('days.1.difference', null)
+                ->where('unfinished', 0)
                 ->where('days.1.date', '2026-11-04')
                 ->where('days.1.generations', 3)
                 ->where('days.1.charged', '0.506887502')

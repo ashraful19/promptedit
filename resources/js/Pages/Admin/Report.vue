@@ -11,6 +11,7 @@ const props = defineProps({
     days: { type: Array, required: true },
     totals: { type: Object, required: true },
     usageError: { type: String, default: null },
+    unfinished: { type: Number, required: true },
 });
 
 const form = useForm({ ...props.filters });
@@ -67,10 +68,26 @@ function apply() {
                             class="mt-1 text-sm font-medium"
                             :class="totals.matches_pixelforge ? 'text-green-700' : 'text-red-700'"
                         >
-                            {{ totals.matches_pixelforge ? 'Matches our records' : 'Differs from our records' }}
+                            <template v-if="totals.matches_pixelforge">Matches our records</template>
+                            <template v-else>Differs from ours by ${{ totals.difference }}</template>
                         </p>
                     </div>
                 </dl>
+
+                <div
+                    v-if="totals.matches_pixelforge === false"
+                    class="rounded-md bg-red-50 px-4 py-3 text-sm text-red-800"
+                    role="alert"
+                >
+                    <p class="font-medium">Pixelforge's figures differ from ours on the days marked ✗. Usual causes:</p>
+                    <ul class="mt-1 list-disc ps-5">
+                        <li>
+                            Results we haven't received yet: {{ unfinished }} generation(s) still in progress.
+                            They are picked up within a few minutes.
+                        </li>
+                        <li>Another app or environment using the same Pixelforge API key.</li>
+                    </ul>
+                </div>
 
                 <p v-if="usageError" class="rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-800" role="alert">
                     {{ usageError }}
@@ -105,17 +122,20 @@ function apply() {
                                 <td class="px-4 py-2 text-right tabular-nums">
                                     <template v-if="day.pixelforge_cost !== null">
                                         ${{ day.pixelforge_cost }}
-                                        <span
-                                            :class="day.matches_pixelforge ? 'text-green-700' : 'text-red-700'"
-                                            :title="day.matches_pixelforge ? 'Matches our records' : 'Differs from our records'"
-                                        >
-                                            {{ day.matches_pixelforge ? '✓' : '✗' }}
+                                        <span :class="day.matches_pixelforge ? 'text-green-700' : 'text-red-700'">
+                                            <span aria-hidden="true">{{ day.matches_pixelforge ? '✓' : '✗' }}</span>
+                                            <span class="sr-only">
+                                                {{ day.matches_pixelforge ? 'matches our records' : 'differs from our records' }}
+                                            </span>
+                                        </span>
+                                        <span v-if="day.difference" class="block text-xs text-red-700">
+                                            {{ day.difference }} vs ours
                                         </span>
                                     </template>
                                     <template v-else>—</template>
                                 </td>
                             </tr>
-                            <tr v-for="user in day.users" :key="`${day.date}-${user.email}`" class="text-gray-700">
+                            <tr v-for="user in day.users" :key="`${day.date}-${user.user_id ?? 'deleted'}`" class="text-gray-700">
                                 <td class="px-4 py-2 pl-8">
                                     {{ user.name }}
                                     <span v-if="user.email" class="text-gray-500">· {{ user.email }}</span>
