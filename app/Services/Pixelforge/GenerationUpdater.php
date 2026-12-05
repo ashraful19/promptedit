@@ -26,7 +26,7 @@ class GenerationUpdater
         $localId = $remote['metadata']['generation_id'] ?? null;
         $status = GenerationStatus::tryFrom($remote['status'] ?? '');
 
-        if (! is_string($localId) || $status === null) {
+        if (! is_string($localId) || ! ctype_digit($localId) || $status === null) {
             Log::warning('Ignoring a Pixelforge generation we cannot match.', ['pixelforge_id' => $remote['id'] ?? null]);
 
             return;

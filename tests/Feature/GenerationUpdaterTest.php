@@ -105,6 +105,7 @@ class GenerationUpdaterTest extends TestCase
     {
         $this->apply($this->remote('succeeded', ['metadata' => []]));
         $this->apply($this->remote('succeeded', ['metadata' => ['generation_id' => '999999']]));
+        $this->apply($this->remote('succeeded', ['metadata' => ['generation_id' => 'not-a-number']]));
 
         $this->assertSame(GenerationStatus::Queued, $this->generation->fresh()->status);
     }
