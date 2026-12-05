@@ -95,6 +95,20 @@ class PixelforgeWebhookTest extends TestCase
         $this->assertSame(self::HOLD, $this->user->fresh()->balance);
     }
 
+    public function test_an_event_that_fails_to_apply_is_not_marked_as_seen_so_the_retry_works(): void
+    {
+        // "succeeded" without usage can't be priced, so applying it throws.
+        $broken = $this->event('evt_1', 'succeeded', ['usage' => null]);
+
+        $this->sendEvent($broken)->assertServerError();
+        $this->assertSame(0, DB::table('webhook_events')->count());
+        $this->assertSame(GenerationStatus::Queued, $this->generation->fresh()->status);
+
+        // Pixelforge redelivers the same event id, this time complete.
+        $this->sendEvent($this->event('evt_1', 'succeeded'))->assertNoContent();
+        $this->assertSame(self::HOLD - self::PRICE, $this->user->fresh()->balance);
+    }
+
     public function test_ping_events_are_acknowledged(): void
     {
         $this->sendEvent(['id' => 'evt_ping', 'object' => 'event', 'type' => 'ping', 'created_at' => now()->toIso8601String(), 'data' => []])

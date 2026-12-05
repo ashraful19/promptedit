@@ -76,6 +76,23 @@ class AdminReportTest extends TestCase
         Http::assertSent(fn (Request $request) => $request['start_date'] === '2026-11-04' && $request['end_date'] === '2026-11-05');
     }
 
+    public function test_generations_of_deleted_users_stay_in_the_report(): void
+    {
+        $user = User::factory()->create();
+        $this->succeeded($user, '2026-11-04 10:00:00', providerCost: 100, charged: 125);
+        Http::fake(['*/v1/usage*' => Http::response(['object' => 'usage', 'data' => [
+            ['date' => '2026-11-04', 'generations' => 1, 'cost_usd' => '0.000000100'],
+        ]])]);
+
+        $user->delete();
+
+        $this->actingAs($this->admin)
+            ->get('/admin/report?from=2026-11-04&to=2026-11-05')
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('days.0.users.0.name', 'Deleted user')
+                ->where('days.0.matches_pixelforge', true));
+    }
+
     public function test_it_defaults_to_the_last_30_days(): void
     {
         Http::fake(['*/v1/usage*' => Http::response(['object' => 'usage', 'data' => []])]);
