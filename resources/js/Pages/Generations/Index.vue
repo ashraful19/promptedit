@@ -1,4 +1,5 @@
 <script setup>
+import { SIZE_LABELS } from '@/generations';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, usePoll } from '@inertiajs/vue3';
 import { computed, reactive, watch } from 'vue';
@@ -6,12 +7,6 @@ import { computed, reactive, watch } from 'vue';
 const props = defineProps({
     generations: { type: Object, required: true },
 });
-
-const SIZE_LABELS = {
-    '1024x1024': 'Square',
-    '1536x1024': 'Landscape',
-    '1024x1536': 'Portrait',
-};
 
 const STATUS = {
     pending: { label: 'Sending', classes: 'bg-gray-100 text-gray-700' },
@@ -103,6 +98,7 @@ const formatDate = (iso) =>
                         <div class="flex items-start justify-between gap-4">
                             <p class="whitespace-pre-line break-words text-gray-900">{{ generation.prompt }}</p>
                             <span
+                                role="status"
                                 class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium"
                                 :class="status(generation).classes"
                             >
@@ -133,7 +129,9 @@ const formatDate = (iso) =>
                                 <dd class="tabular-nums text-gray-900">
                                     <template v-if="generation.status === 'failed'">$0.00 · not charged</template>
                                     <template v-else-if="generation.charged !== null">${{ generation.charged }}</template>
-                                    <span v-else class="text-gray-500">When finished</span>
+                                    <span v-else class="text-gray-500">
+                                        Up to ${{ generation.max_cost }} held until it finishes
+                                    </span>
                                 </dd>
                             </div>
                         </dl>
@@ -149,6 +147,14 @@ const formatDate = (iso) =>
                         >
                             {{ generation.error_message }}
                         </p>
+
+                        <Link
+                            v-if="generation.status === 'failed'"
+                            :href="route('generations.create', { from: generation.id })"
+                            class="inline-block text-sm font-medium text-indigo-600 hover:text-indigo-800"
+                        >
+                            Edit and try again
+                        </Link>
                     </div>
                 </article>
 

@@ -23,6 +23,11 @@ class Generation extends Model
 
     public const QUALITIES = ['low', 'medium', 'high'];
 
+    /** Pixelforge's limits, mirrored so users see problems before we spend an API call. */
+    public const MAX_PROMPT_LENGTH = 4000;
+
+    public const MAX_REFERENCE_IMAGES = 4;
+
     protected $attributes = [
         'status' => 'pending',
         'held' => 0,

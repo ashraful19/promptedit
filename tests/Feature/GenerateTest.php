@@ -46,6 +46,49 @@ class GenerateTest extends TestCase
                 ->where('qualities', Generation::QUALITIES));
     }
 
+    public function test_try_again_prefills_the_form_from_one_of_the_users_own_generations(): void
+    {
+        $user = User::factory()->create();
+        $mine = Generation::factory()->for($user)->create(['prompt' => 'Mine', 'quality' => 'high']);
+        $theirs = Generation::factory()->create(['prompt' => 'Theirs']);
+
+        $this->actingAs($user)
+            ->get("/generate?from={$mine->id}")
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('prefill.prompt', 'Mine')
+                ->where('prefill.quality', 'high'));
+
+        $this->actingAs($user)
+            ->get("/generate?from={$theirs->id}")
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('prefill', null));
+    }
+
+    public function test_blank_reference_image_inputs_are_ignored(): void
+    {
+        $this->fakePricing();
+        $user = User::factory()->create(['balance' => self::DOLLAR]);
+
+        $this->actingAs($user)->post('/generations', [
+            'prompt' => 'A cat',
+            'size' => '1024x1024',
+            'quality' => 'low',
+            'reference_images' => ['', 'https://example.com/a.png', '  '],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(['https://example.com/a.png'], Generation::sole()->reference_images);
+    }
+
+    public function test_reference_image_errors_point_at_the_right_input(): void
+    {
+        $this->actingAs(User::factory()->create(['balance' => self::DOLLAR]))
+            ->post('/generations', [
+                'prompt' => 'A cat', 'size' => '1024x1024', 'quality' => 'low',
+                'reference_images' => ['', 'not a url'],
+            ])
+            ->assertSessionHasErrors('reference_images.1')
+            ->assertSessionDoesntHaveErrors('reference_images.0');
+    }
+
     public function test_it_quotes_the_price_before_submitting(): void
     {
         $this->fakePricing();
@@ -139,6 +182,6 @@ class GenerateTest extends TestCase
         $this->actingAs(User::factory()->create(['balance' => self::DOLLAR]))
             ->getJson('/generations/estimate?characters=10&size=1024x1024&quality=low&reference_images=0')
             ->assertUnprocessable()
-            ->assertJsonValidationErrors('prompt');
+            ->assertJsonValidationErrors('pricing');
     }
 }

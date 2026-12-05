@@ -6,28 +6,24 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
+import { SIZE_LABELS } from '@/generations';
 import { computed, ref, watch } from 'vue';
 
-defineProps({
+const props = defineProps({
     sizes: { type: Array, required: true },
     qualities: { type: Array, required: true },
+    limits: { type: Object, required: true },
+    creditPacks: { type: Array, required: true },
+    prefill: { type: Object, default: null },
 });
-
-const MAX_PROMPT_LENGTH = 4000;
-const MAX_REFERENCE_IMAGES = 4;
-const SIZE_LABELS = {
-    '1024x1024': 'Square',
-    '1536x1024': 'Landscape',
-    '1024x1536': 'Portrait',
-};
 
 const page = usePage();
 
 const form = useForm({
-    prompt: '',
-    size: '1024x1024',
-    quality: 'medium',
-    reference_images: [],
+    prompt: props.prefill?.prompt ?? '',
+    size: props.prefill?.size ?? '1024x1024',
+    quality: props.prefill?.quality ?? 'medium',
+    reference_images: [...(props.prefill?.reference_images ?? [])],
 });
 
 // Pixelforge counts Unicode characters (like PHP's mb_strlen), not UTF-16 units.
@@ -36,13 +32,23 @@ const referenceImages = computed(() =>
     form.reference_images.map((url) => url.trim()).filter(Boolean),
 );
 
+const tooLong = computed(() => characters.value > props.limits.prompt);
+
 const quote = ref(null);
 const quoteError = ref(null);
+const quoteLoading = ref(false);
 let quoteTimer = null;
 let latestQuote = 0;
 
 async function fetchQuote() {
     const request = ++latestQuote;
+
+    if (tooLong.value) {
+        quote.value = null;
+        quoteError.value = `Prompts can be at most ${props.limits.prompt.toLocaleString()} characters.`;
+        quoteLoading.value = false;
+        return;
+    }
 
     try {
         const response = await fetch(
@@ -54,12 +60,12 @@ async function fetchQuote() {
             }),
             { headers: { Accept: 'application/json' } },
         );
-        const body = await response.json();
+        const body = await response.json().catch(() => ({}));
 
         if (request !== latestQuote) return; // a newer quote is on its way
 
         if (!response.ok) {
-            throw new Error(Object.values(body.errors ?? {})[0]?.[0] ?? body.message);
+            throw new Error(Object.values(body.errors ?? {})[0]?.[0] ?? 'Could not load the price. Please try again.');
         }
 
         quote.value = body;
@@ -67,7 +73,9 @@ async function fetchQuote() {
     } catch (error) {
         if (request !== latestQuote) return;
         quote.value = null;
-        quoteError.value = error.message || 'Could not load the price.';
+        quoteError.value = error.message;
+    } finally {
+        if (request === latestQuote) quoteLoading.value = false;
     }
 }
 
@@ -80,6 +88,7 @@ watch(
         () => page.props.auth.balance,
     ],
     () => {
+        quoteLoading.value = true;
         clearTimeout(quoteTimer);
         quoteTimer = setTimeout(fetchQuote, 250);
     },
@@ -87,7 +96,12 @@ watch(
 );
 
 const canSubmit = computed(
-    () => characters.value > 0 && !form.processing && quote.value?.affordable !== false,
+    () =>
+        characters.value > 0 &&
+        !tooLong.value &&
+        !form.processing &&
+        !quoteLoading.value &&
+        quote.value?.affordable === true,
 );
 
 function addReferenceImage() {
@@ -99,9 +113,8 @@ function removeReferenceImage(index) {
 }
 
 function submit() {
-    form.transform((data) => ({ ...data, reference_images: referenceImages.value })).post(
-        route('generations.store'),
-    );
+    // Blank reference inputs are sent as-is (and ignored), so error messages line up with the inputs.
+    form.post(route('generations.store'));
 }
 </script>
 
@@ -124,9 +137,9 @@ function submit() {
                             <InputLabel for="prompt" value="Prompt" />
                             <span
                                 class="text-xs tabular-nums"
-                                :class="characters > MAX_PROMPT_LENGTH ? 'text-red-600' : 'text-gray-500'"
+                                :class="tooLong ? 'text-red-600' : 'text-gray-500'"
                             >
-                                {{ characters.toLocaleString() }} / {{ MAX_PROMPT_LENGTH.toLocaleString() }}
+                                {{ characters.toLocaleString() }} / {{ limits.prompt.toLocaleString() }}
                             </span>
                         </div>
                         <textarea
@@ -192,6 +205,7 @@ function submit() {
                                 <button
                                     type="button"
                                     class="rounded-md px-3 text-sm text-gray-500 hover:bg-gray-100 hover:text-gray-700"
+                                    :aria-label="`Remove reference image ${index + 1}`"
                                     @click="removeReferenceImage(index)"
                                 >
                                     Remove
@@ -200,7 +214,7 @@ function submit() {
                             <InputError class="mt-1" :message="form.errors[`reference_images.${index}`]" />
                         </div>
                         <button
-                            v-if="form.reference_images.length < MAX_REFERENCE_IMAGES"
+                            v-if="form.reference_images.length < limits.referenceImages"
                             type="button"
                             class="mt-2 text-sm font-medium text-indigo-600 hover:text-indigo-800"
                             @click="addReferenceImage"
@@ -214,7 +228,7 @@ function submit() {
                 <aside class="h-fit space-y-4 bg-white p-6 shadow-sm sm:rounded-lg">
                     <h3 class="text-sm font-medium text-gray-700">Cost</h3>
 
-                    <div v-if="quote" aria-live="polite">
+                    <div v-if="quote" aria-live="polite" :class="{ 'opacity-50': quoteLoading }" :aria-busy="quoteLoading">
                         <p class="text-3xl font-semibold tabular-nums text-gray-900">~${{ quote.estimate }}</p>
                         <p class="mt-1 text-sm text-gray-600">
                             At most <span class="font-medium tabular-nums">${{ quote.max }}</span>
@@ -236,13 +250,13 @@ function submit() {
                     <p v-if="quote && !quote.affordable" class="text-sm text-amber-700" role="alert">
                         You need at least ${{ quote.max }} in credits for this generation.
                     </p>
-                    <InputError :message="form.errors.credits" />
+                    <InputError :message="form.errors.credits || form.errors.pricing" />
 
                     <PrimaryButton class="w-full justify-center" :disabled="!canSubmit">
                         {{ form.processing ? 'Starting…' : 'Generate' }}
                     </PrimaryButton>
 
-                    <BuyCredits class="border-t pt-4" />
+                    <BuyCredits class="border-t pt-4" :packs="creditPacks" />
                 </aside>
             </form>
         </div>
