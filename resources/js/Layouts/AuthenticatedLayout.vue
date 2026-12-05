@@ -8,6 +8,10 @@ import ResponsiveNavLink from '@/Components/ResponsiveNavLink.vue';
 import { Link } from '@inertiajs/vue3';
 
 const showingNavigationDropdown = ref(false);
+
+const navigation = [
+    { label: 'Generate', route: 'generations.create' },
+];
 </script>
 
 <template>
@@ -34,15 +38,21 @@ const showingNavigationDropdown = ref(false);
                                 class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex"
                             >
                                 <NavLink
-                                    :href="route('dashboard')"
-                                    :active="route().current('dashboard')"
+                                    v-for="item in navigation"
+                                    :key="item.route"
+                                    :href="route(item.route)"
+                                    :active="route().current(item.route)"
                                 >
-                                    Dashboard
+                                    {{ item.label }}
                                 </NavLink>
                             </div>
                         </div>
 
                         <div class="hidden sm:ms-6 sm:flex sm:items-center">
+                            <span class="text-sm text-gray-500">
+                                Credits
+                                <span class="font-semibold tabular-nums text-gray-900">${{ $page.props.auth.balance }}</span>
+                            </span>
                             <!-- Settings Dropdown -->
                             <div class="relative ms-3">
                                 <Dropdown align="right" width="48">
@@ -141,10 +151,12 @@ const showingNavigationDropdown = ref(false);
                 >
                     <div class="space-y-1 pb-3 pt-2">
                         <ResponsiveNavLink
-                            :href="route('dashboard')"
-                            :active="route().current('dashboard')"
+                            v-for="item in navigation"
+                            :key="item.route"
+                            :href="route(item.route)"
+                            :active="route().current(item.route)"
                         >
-                            Dashboard
+                            {{ item.label }}
                         </ResponsiveNavLink>
                     </div>
 
@@ -160,6 +172,10 @@ const showingNavigationDropdown = ref(false);
                             </div>
                             <div class="text-sm font-medium text-gray-500">
                                 {{ $page.props.auth.user.email }}
+                            </div>
+                            <div class="mt-1 text-sm text-gray-500">
+                                Credits
+                                <span class="font-semibold tabular-nums text-gray-900">${{ $page.props.auth.balance }}</span>
                             </div>
                         </div>
 
@@ -188,6 +204,16 @@ const showingNavigationDropdown = ref(false);
                     <slot name="header" />
                 </div>
             </header>
+
+            <div
+                v-if="$page.props.flash.success"
+                role="status"
+                class="mx-auto mt-6 max-w-7xl px-4 sm:px-6 lg:px-8"
+            >
+                <p class="rounded-md bg-green-50 px-4 py-3 text-sm text-green-800 ring-1 ring-green-200">
+                    {{ $page.props.flash.success }}
+                </p>
+            </div>
 
             <!-- Page Content -->
             <main>
