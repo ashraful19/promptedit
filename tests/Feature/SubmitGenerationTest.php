@@ -149,6 +149,16 @@ class SubmitGenerationTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_the_job_can_be_pushed_onto_a_real_queue(): void
+    {
+        // Building the queue payload calls job methods such as backoff(); a fake queue never does.
+        config(['queue.default' => 'database']);
+
+        SubmitGeneration::dispatch($this->generation);
+
+        $this->assertDatabaseCount('jobs', 1);
+    }
+
     private function runJob(): SubmitGeneration
     {
         $job = (new SubmitGeneration($this->generation))->withFakeQueueInteractions();

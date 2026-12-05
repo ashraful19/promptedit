@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Enums\GenerationStatus;
+use App\Jobs\SubmitGeneration;
 use App\Models\Generation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\PixelforgeFixtures;
 use Tests\TestCase;
 
@@ -38,6 +40,19 @@ class SyncStaleGenerationsTest extends TestCase
         $this->assertSame(467_343_750 - 381_887_500, $user->fresh()->balance);
         $this->assertSame(GenerationStatus::Queued, $recent->fresh()->status);
         $this->assertSame(GenerationStatus::Succeeded, $finished->fresh()->status);
+    }
+
+    public function test_generations_stuck_before_reaching_pixelforge_are_queued_again(): void
+    {
+        Queue::fake();
+        $stuck = Generation::factory()->create(['updated_at' => now()->subMinutes(11)]);
+        $retrying = Generation::factory()->create(['updated_at' => now()->subMinutes(2)]);
+
+        $this->artisan('generations:sync')->assertSuccessful();
+
+        Queue::assertPushed(SubmitGeneration::class, 1);
+        Queue::assertPushed(SubmitGeneration::class, fn ($job) => $job->generation->is($stuck));
+        $this->assertTrue($stuck->fresh()->updated_at->isAfter(now()->subMinute()));
     }
 
     public function test_one_failing_request_does_not_stop_the_others(): void

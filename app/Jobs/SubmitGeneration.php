@@ -42,7 +42,7 @@ class SubmitGeneration implements ShouldQueue
         try {
             $response = $pixelforge->createGeneration($this->generation->toPixelforgeRequest(), $this->generation->idempotency_key);
         } catch (ConnectionException) {
-            $this->release($this->backoff());
+            $this->release($this->retryDelay());
 
             return;
         }
@@ -57,7 +57,7 @@ class SubmitGeneration implements ShouldQueue
 
         // Rate limits, concurrency limits and overloads are temporary. The daily quota is not.
         if ($response->serverError() || ($response->status() === 429 && $code !== 'daily_limit_exceeded')) {
-            $this->release(max((int) $response->header('Retry-After'), $this->backoff()));
+            $this->release(max((int) $response->header('Retry-After'), $this->retryDelay()));
 
             return;
         }
@@ -83,7 +83,7 @@ class SubmitGeneration implements ShouldQueue
         );
     }
 
-    private function backoff(): int
+    private function retryDelay(): int
     {
         return min(60, 2 ** $this->attempts());
     }

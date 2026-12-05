@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Enums\GenerationStatus;
+use App\Jobs\SubmitGeneration;
 use App\Models\Generation;
 use App\Services\Pixelforge\GenerationUpdater;
 use App\Services\Pixelforge\PixelforgeClient;
@@ -14,6 +15,9 @@ use Illuminate\Http\Client\HttpClientException;
 /**
  * Webhook delivery isn't guaranteed, so generations that have been quiet for a while
  * are fetched from Pixelforge directly. Runs every minute from the scheduler.
+ *
+ * Generations that never left our own queue (a lost or failed dispatch) are queued
+ * again; their Idempotency-Key makes that safe even if the first attempt got through.
  */
 #[Signature('generations:sync {--older-than=120 : Seconds without an update before a generation is polled}')]
 #[Description('Poll Pixelforge for generations whose webhooks may have been lost')]
@@ -21,6 +25,9 @@ class SyncStaleGenerations extends Command
 {
     /** Leaves most of the 60 requests/minute for new generations. */
     private const BATCH_SIZE = 20;
+
+    /** Well past the submit job's own retry window (about three minutes). */
+    private const STUCK_PENDING_MINUTES = 10;
 
     public function handle(PixelforgeClient $pixelforge, GenerationUpdater $updater): int
     {
@@ -40,7 +47,17 @@ class SyncStaleGenerations extends Command
             }
         }
 
-        $this->info("Checked {$stale->count()} generation(s).");
+        $stuck = Generation::query()
+            ->where('status', GenerationStatus::Pending)
+            ->where('updated_at', '<', now()->subMinutes(self::STUCK_PENDING_MINUTES))
+            ->get();
+
+        foreach ($stuck as $generation) {
+            $generation->touch(); // wait another full window before trying again
+            SubmitGeneration::dispatch($generation);
+        }
+
+        $this->info("Checked {$stale->count()} generation(s), re-queued {$stuck->count()}.");
 
         return self::SUCCESS;
     }
