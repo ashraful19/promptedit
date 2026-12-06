@@ -63,6 +63,23 @@ class GenerateTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page->where('prefill', null));
     }
 
+    public function test_an_empty_or_blank_prompt_is_rejected_without_holding_credits(): void
+    {
+        $user = User::factory()->create(['balance' => self::DOLLAR]);
+
+        foreach (['', '   '] as $prompt) {
+            $this->actingAs($user)->post('/generations', [
+                'prompt' => $prompt,
+                'size' => '1024x1024',
+                'quality' => 'low',
+            ])->assertSessionHasErrors('prompt');
+        }
+
+        $this->assertSame(0, Generation::count());
+        $this->assertSame(self::DOLLAR, $user->fresh()->balance);
+        Queue::assertNothingPushed();
+    }
+
     public function test_blank_reference_image_inputs_are_ignored(): void
     {
         $this->fakePricing();
