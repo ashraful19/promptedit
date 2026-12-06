@@ -247,13 +247,17 @@ function submit() {
                         <span class="font-medium tabular-nums text-gray-900">${{ $page.props.auth.balance }}</span>
                     </p>
 
-                    <p v-if="quote && !quote.affordable" class="text-sm text-amber-700" role="alert">
-                        You need at least ${{ quote.max }} in credits for this generation.
+                    <p
+                        v-if="quote && !quote.affordable"
+                        class="rounded-md bg-amber-50 p-3 text-sm text-amber-800"
+                        role="alert"
+                    >
+                        You need at least ${{ quote.max }} in credits for this generation. Add credits below to continue.
                     </p>
                     <InputError :message="form.errors.credits || form.errors.pricing" />
 
                     <PrimaryButton class="w-full justify-center" :disabled="!canSubmit">
-                        {{ form.processing ? 'Starting…' : 'Generate' }}
+                        {{ form.processing ? 'Starting…' : quote && !quote.affordable ? 'Not enough credits' : 'Generate' }}
                     </PrimaryButton>
 
                     <BuyCredits class="border-t pt-4" :packs="creditPacks" />
