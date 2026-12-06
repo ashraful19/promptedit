@@ -43,6 +43,13 @@ let latestQuote = 0;
 async function fetchQuote() {
     const request = ++latestQuote;
 
+    if (characters.value === 0) {
+        quote.value = null;
+        quoteError.value = null;
+        quoteLoading.value = false;
+        return;
+    }
+
     if (tooLong.value) {
         quote.value = null;
         quoteError.value = `Prompts can be at most ${props.limits.prompt.toLocaleString()} characters.`;
@@ -240,6 +247,7 @@ function submit() {
                         </p>
                     </div>
                     <p v-else-if="quoteError" class="text-sm text-red-600" role="alert">{{ quoteError }}</p>
+                    <p v-else-if="characters === 0" class="text-sm text-gray-500">Type a prompt to see the price.</p>
                     <p v-else class="text-sm text-gray-500">Calculating…</p>
 
                     <p class="border-t pt-4 text-sm text-gray-600">
