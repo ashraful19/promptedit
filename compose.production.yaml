@@ -1,0 +1,74 @@
+# Production: web, queue worker, scheduler and Postgres. Put a TLS proxy in front of web:8080.
+
+x-app: &app
+    build: .
+    restart: unless-stopped
+    environment: &env
+        APP_NAME: PromptEdit
+        APP_ENV: production
+        APP_DEBUG: 'false'
+        APP_KEY: '${APP_KEY:?}'
+        APP_URL: '${APP_URL:?}'
+        LOG_CHANNEL: stderr
+        LOG_LEVEL: info
+        DB_CONNECTION: pgsql
+        DB_HOST: pgsql
+        DB_DATABASE: promptedit
+        DB_USERNAME: promptedit
+        DB_PASSWORD: '${DB_PASSWORD:?}'
+        PIXELFORGE_API_KEY: '${PIXELFORGE_API_KEY:?}'
+        PIXELFORGE_WEBHOOK_SECRET: '${PIXELFORGE_WEBHOOK_SECRET:?}'
+        ADMIN_EMAILS: '${ADMIN_EMAILS:-}'
+
+services:
+    web:
+        <<: *app
+        environment:
+            <<: *env
+            AUTORUN_ENABLED: 'true' # migrates and caches config on start
+            HEALTHCHECK_PATH: /up
+        expose:
+            - 8080
+        depends_on:
+            pgsql:
+                condition: service_healthy
+
+    worker:
+        <<: *app
+        command: php artisan queue:work --max-time=3600
+        stop_signal: SIGTERM
+        stop_grace_period: 30s
+        healthcheck:
+            test: [CMD, healthcheck-queue]
+            start_period: 10s
+        depends_on:
+            web: # wait for migrations
+                condition: service_healthy
+
+    scheduler:
+        <<: *app
+        command: php artisan schedule:work
+        stop_signal: SIGTERM
+        healthcheck:
+            test: [CMD, healthcheck-schedule]
+            start_period: 10s
+        depends_on:
+            web:
+                condition: service_healthy
+
+    pgsql:
+        image: postgres:18-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: promptedit
+            POSTGRES_USER: promptedit
+            POSTGRES_PASSWORD: '${DB_PASSWORD:?}'
+        volumes:
+            - pgsql:/var/lib/postgresql
+        healthcheck:
+            test: [CMD, pg_isready, -q, -U, promptedit]
+            interval: 5s
+            retries: 10
+
+volumes:
+    pgsql:

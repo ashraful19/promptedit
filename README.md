@@ -123,10 +123,16 @@ than 5 minutes old.
 
 ## Deploying
 
-Any host that runs a web process, a queue worker and the scheduler works (e.g. Laravel Cloud with
-Postgres, a worker running `php artisan queue:work`, and the scheduler enabled). Build with
-`npm ci && npm run build`, run `php artisan migrate --force`, and set the variables above with a
-Pixelforge key dedicated to that environment, so its `GET /v1/usage` matches the admin report.
+`compose.production.yaml` runs everything: the web app (which migrates on start), a queue worker, the
+scheduler and Postgres. On [Dokploy](https://dokploy.com) or any Docker host:
+
+1. Set `APP_KEY` (`php artisan key:generate --show`), `APP_URL`, `DB_PASSWORD`, `PIXELFORGE_API_KEY`,
+   `PIXELFORGE_WEBHOOK_SECRET` and `ADMIN_EMAILS`.
+2. Run `docker compose -f compose.production.yaml up -d --build`, with an HTTPS proxy in front of
+   port 8080 of `web`.
+3. Point the Pixelforge key's webhook at `https://<domain>/api/webhooks/pixelforge`.
+
+Use a Pixelforge key dedicated to that environment, so its `GET /v1/usage` matches the admin report.
 
 ## Where to look
 

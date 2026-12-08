@@ -1,0 +1,15 @@
+# Dotfiles (including .env and .git) never go into the image.
+.*
+!.npmrc
+*.md
+/node_modules
+/vendor
+/public/build
+/public/hot
+/public/storage
+/bootstrap/cache/*.php
+/storage/logs/*
+/storage/framework/cache/data/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+/tests
